@@ -230,10 +230,20 @@ def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
+    try:  # ostry tekst na ekranach ze skalowaniem 125/150%
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
     root = tk.Tk()
-    root.title("Zmiana nazw plikow")
-    root.geometry("900x640")
-    pad = dict(padx=6, pady=3)
+    root.title("Zmiana nazw plików")
+    skala = root.winfo_fpixels("1i") / 96
+    px = lambda n: int(n * skala)
+    ekran = lambda w, h: (min(px(w), root.winfo_screenwidth() - 40),
+                          min(px(h), root.winfo_screenheight() - 80))
+    root.geometry("%dx%d" % ekran(900, 660))
+    root.minsize(*ekran(760, 520))
+    m, gap = px(12), px(4)  # margines okna, odstep
 
     v_dir = tk.StringVar(value=os.path.join(APP_DIR, "INPUT"))
     v_mask = tk.StringVar(value="*")
@@ -244,39 +254,53 @@ def gui():
     v_start = tk.StringVar(value="1")
     v_xlsx = tk.StringVar()
 
+    # --- wejscie: etykieta | pole (rozciaga sie) | przyciski
     f = ttk.Frame(root)
-    f.pack(fill="x", **pad)
-    ttk.Label(f, text="Folder:").grid(row=0, column=0, sticky="w", **pad)
-    ttk.Entry(f, textvariable=v_dir, width=70).grid(row=0, column=1, columnspan=3, sticky="w", **pad)
-    ttk.Button(f, text="Folder...", command=lambda: v_dir.set(
-        filedialog.askdirectory() or v_dir.get())).grid(row=0, column=4, **pad)
-    ttk.Label(f, text="Tylko pliki:").grid(row=1, column=0, sticky="w", **pad)
-    ttk.Entry(f, textvariable=v_mask, width=12).grid(row=1, column=1, sticky="w", **pad)
-    ttk.Label(f, text="np. *.pdf   kolejnosc:").grid(row=1, column=2, sticky="e", **pad)
-    ttk.Combobox(f, textvariable=v_order, values=ORDERS, state="readonly",
-                 width=16).grid(row=1, column=3, sticky="w", **pad)
+    f.pack(fill="x", padx=m, pady=(m, 0))
+    f.columnconfigure(1, weight=1)
 
-    g = ttk.LabelFrame(root, text="Wedlug wzoru")
-    g.pack(fill="x", **pad)
+    def pole(r, txt, var):
+        ttk.Label(f, text=txt).grid(row=r, column=0, sticky="w", padx=(0, 2 * gap), pady=gap)
+        w = ttk.Entry(f, textvariable=var)
+        w.grid(row=r, column=1, sticky="ew", pady=gap)
+        return w
+
+    def przycisk(r, c, txt, akcja):
+        ttk.Button(f, text=txt, command=akcja).grid(row=r, column=c, sticky="ew", padx=(2 * gap, 0), pady=gap)
+
+    pole(0, "Folder z plikami:", v_dir)
+    przycisk(0, 2, "Wybierz...", lambda: v_dir.set(filedialog.askdirectory() or v_dir.get()))
+    ttk.Label(f, text="Tylko pliki:").grid(row=1, column=0, sticky="w", pady=gap)
+    t = ttk.Frame(f)
+    t.grid(row=1, column=1, sticky="w", pady=gap)
+    ttk.Entry(t, textvariable=v_mask, width=12).pack(side="left")
+    ttk.Label(t, text="np. *.pdf", foreground="#595959").pack(side="left", padx=(2 * gap, 2 * m))
+    ttk.Label(t, text="Kolejność:").pack(side="left", padx=(0, 2 * gap))
+    ttk.Combobox(t, textvariable=v_order, values=ORDERS, state="readonly", width=16).pack(side="left")
+
+    g = ttk.LabelFrame(root, text="Według wzoru", padding=gap)
+    g.pack(fill="x", padx=m, pady=(2 * gap, 0))
+    g.columnconfigure(2, weight=1)
     ttk.Radiobutton(g, text="", variable=v_mode, value="wzor").grid(row=0, column=0)
-    ttk.Label(g, text="Nowa nazwa:").grid(row=0, column=1, sticky="w", **pad)
-    ttk.Entry(g, textvariable=v_pat, width=40).grid(row=0, column=2, sticky="w", **pad)
-    ttk.Label(g, text="Nr od:").grid(row=0, column=3, sticky="e", **pad)
-    ttk.Entry(g, textvariable=v_start, width=6).grid(row=0, column=4, sticky="w", **pad)
-    ttk.Label(g, text="pola: {nazwa} {nr} {nr:3} = 001 {data} {folder}  (rozszerzenie zostaje)",
-              foreground="gray").grid(row=1, column=2, columnspan=3, sticky="w", padx=6)
-    ttk.Label(g, text="Zamien w nazwie:").grid(row=2, column=1, sticky="w", **pad)
-    ttk.Entry(g, textvariable=v_find, width=40).grid(row=2, column=2, sticky="w", **pad)
-    ttk.Label(g, text="na:").grid(row=2, column=3, sticky="e", **pad)
-    ttk.Entry(g, textvariable=v_repl, width=20).grid(row=2, column=4, sticky="w", **pad)
+    ttk.Label(g, text="Nowa nazwa:").grid(row=0, column=1, sticky="w", padx=(0, 2 * gap), pady=gap)
+    ttk.Entry(g, textvariable=v_pat).grid(row=0, column=2, sticky="ew", pady=gap)
+    ttk.Label(g, text="Nr od:").grid(row=0, column=3, sticky="e", padx=2 * gap, pady=gap)
+    ttk.Entry(g, textvariable=v_start, width=6).grid(row=0, column=4, sticky="w", pady=gap)
+    ttk.Label(g, text="Pola: {nazwa} {nr} {nr:3} = 001 {data} {folder}  (rozszerzenie zostaje)",
+              foreground="#595959").grid(row=1, column=2, columnspan=3, sticky="w")
+    ttk.Label(g, text="Zamień w nazwie:").grid(row=2, column=1, sticky="w", padx=(0, 2 * gap), pady=gap)
+    ttk.Entry(g, textvariable=v_find).grid(row=2, column=2, sticky="ew", pady=gap)
+    ttk.Label(g, text="na:").grid(row=2, column=3, sticky="e", padx=2 * gap, pady=gap)
+    ttk.Entry(g, textvariable=v_repl, width=20).grid(row=2, column=4, sticky="w", pady=gap)
 
-    h = ttk.LabelFrame(root, text="Wedlug listy w Excelu (kolumna A = obecna nazwa, B = nowa)")
-    h.pack(fill="x", **pad)
-    ttk.Radiobutton(h, text="", variable=v_mode, value="excel").grid(row=0, column=0)
-    ttk.Entry(h, textvariable=v_xlsx, width=62).grid(row=0, column=1, sticky="w", **pad)
-    ttk.Button(h, text="Wybierz...", command=lambda: (v_xlsx.set(filedialog.askopenfilename(
+    x = ttk.LabelFrame(root, text="Według listy w Excelu (kolumna A = obecna nazwa, B = nowa)", padding=gap)
+    x.pack(fill="x", padx=m, pady=(2 * gap, 0))
+    x.columnconfigure(1, weight=1)
+    ttk.Radiobutton(x, text="", variable=v_mode, value="excel").grid(row=0, column=0)
+    ttk.Entry(x, textvariable=v_xlsx).grid(row=0, column=1, sticky="ew")
+    ttk.Button(x, text="Wybierz...", command=lambda: (v_xlsx.set(filedialog.askopenfilename(
         filetypes=[("Excel", "*.xlsx")]) or v_xlsx.get()), v_mode.set("excel"))
-    ).grid(row=0, column=2, **pad)
+    ).grid(row=0, column=2, padx=(2 * gap, 0))
 
     def make_list():
         folder = v_dir.get().strip('" ')
@@ -293,19 +317,31 @@ def gui():
             status("Zapisano liste %d plikow. Wpisz nowe nazwy w kolumnie B, zapisz plik"
                    " i kliknij Podglad." % len(names))
             os.startfile(path)
-    ttk.Button(h, text="Utworz liste plikow...", command=make_list).grid(row=0, column=3, **pad)
+    ttk.Button(x, text="Utwórz listę plików...", command=make_list).grid(row=0, column=3, padx=(2 * gap, 0))
 
-    tree = ttk.Treeview(root, columns=("old", "new", "note"), show="headings", height=14)
+    # --- pasek akcji: Enter = bezpieczny podglad, nie zmiana nazw
+    h = ttk.Frame(root)
+    h.pack(fill="x", padx=m, pady=(m, 2 * gap))
+    btn = ttk.Button(h, text="Podgląd", default="active", width=18)
+    btn.pack(side="left", ipady=gap)
+    btn_zmien = ttk.Button(h, text="Zmień nazwy")
+    btn_zmien.pack(side="left", padx=(2 * gap, 0), ipady=gap)
+    btn_cofnij = ttk.Button(h, text="Cofnij ostatnią zmianę")
+    btn_cofnij.pack(side="left", padx=(2 * gap, 0), ipady=gap)
+
+    msg = ttk.Label(root, text="")
+    msg.pack(side="bottom", fill="x", padx=m, pady=(gap, m))
+
+    from tkinter import font as tkfont
+    ttk.Style().configure("Treeview", rowheight=tkfont.nametofont("TkDefaultFont").metrics("linespace") + px(6))
+    tree = ttk.Treeview(root, columns=("old", "new", "note"), show="headings", height=8)
     for col, text, w in (("old", "Obecna nazwa", 330), ("new", "Nowa nazwa", 330),
                          ("note", "Uwagi", 200)):
         tree.heading(col, text=text)
-        tree.column(col, width=w)
+        tree.column(col, width=px(w))
     tree.tag_configure("err", background="#FFC7CE")
     tree.tag_configure("same", foreground="gray")
-    tree.pack(fill="both", expand=True, **pad)
-
-    msg = ttk.Label(root, text="")
-    msg.pack(fill="x", padx=8)
+    tree.pack(fill="both", expand=True, padx=m)
 
     def status(text):
         msg.config(text=text)
@@ -351,7 +387,7 @@ def gui():
         if n_err or not n_ok:
             return
         if not messagebox.askyesno("Zmiana nazw", "Zmienic nazwy %d plikow?\n"
-                                   "Mozna to potem cofnac przyciskiem 'Cofnij'." % n_ok):
+                                   "Mozna to potem cofnac przyciskiem 'Cofnij ostatnią zmianę'." % n_ok):
             return
         try:
             n = apply(folder, plan)
@@ -374,11 +410,18 @@ def gui():
         status("Cofnieto zmiane nazw %d plikow w: %s" % (n, folder))
         preview()
 
-    b = ttk.Frame(root)
-    b.pack(pady=6)
-    ttk.Button(b, text="Podglad", command=preview).pack(side="left", padx=6)
-    ttk.Button(b, text="Zmien nazwy", command=do_apply).pack(side="left", padx=6)
-    ttk.Button(b, text="Cofnij ostatnia zmiane", command=do_undo).pack(side="left", padx=6)
+    btn.config(command=preview)
+    btn_zmien.config(command=do_apply)
+    btn_cofnij.config(command=do_undo)
+
+    def enter(ev):
+        if ev.widget.winfo_class() == "TButton":
+            ev.widget.invoke()
+        elif ev.widget.winfo_class() != "Text":
+            btn.invoke()
+
+    root.bind("<Return>", enter)
+    btn.focus_set()
 
     if "--selftest" in sys.argv:
         root.after(200, root.destroy)
